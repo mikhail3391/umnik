@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Умник: пасьянс слов</string>
+    <string name="exit_question">Выйти из игры?</string>
+    <string name="exit_yes">Выйти</string>
+    <string name="exit_no">Остаться</string>
+</resources>
