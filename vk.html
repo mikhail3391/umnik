@@ -1,0 +1,36 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<title>Умник: пасьянс слов</title>
+<style>
+html,body{margin:0;padding:0;width:100%;height:100%;overflow:hidden;background:#1F5B45}
+iframe{position:fixed;inset:0;width:100%;height:100%;border:0;display:block}
+</style>
+<script>
+// VK Mini Apps: сообщаем ВК, что игра загрузилась (VKWebAppInit), иначе ВК держит заставку
+(function(){
+  var sent = false;
+  function shim(m, p){
+    try{
+      if (window.AndroidBridge && window.AndroidBridge[m]) { window.AndroidBridge[m](JSON.stringify(p)); return; }
+      if (window.webkit && window.webkit.messageHandlers && window.webkit.messageHandlers[m]) { window.webkit.messageHandlers[m].postMessage(p); return; }
+      if (window.ReactNativeWebView && window.ReactNativeWebView.postMessage) { window.ReactNativeWebView.postMessage(JSON.stringify({handler:m, params:p})); return; }
+      if (window.parent !== window) { window.parent.postMessage({handler:m, params:p, type:'vk-connect'}, '*'); }
+    }catch(e){}
+  }
+  window.vkInit = function(){
+    if (sent) return; sent = true;
+    if (window.vkBridge && window.vkBridge.send) { window.vkBridge.send('VKWebAppInit').catch(function(){ shim('VKWebAppInit', {}); }); }
+    else { shim('VKWebAppInit', {}); }
+  };
+  setTimeout(window.vkInit, 4000);
+})();
+</script>
+<script src="https://unpkg.com/@vkontakte/vk-bridge/dist/browser.min.js" onload="vkInit()" onerror="vkInit()"></script>
+</head>
+<body>
+<iframe src="index.html?version=2" allow="autoplay; fullscreen" title="Умник: пасьянс слов"></iframe>
+</body>
+</html>
