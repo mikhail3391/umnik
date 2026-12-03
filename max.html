@@ -54,27 +54,34 @@ iframe{position:fixed;inset:0;width:100%;height:100%;border:0;display:block}
   }
 
   /* 1. Сохранения: при запуске объединяем localStorage и копию в DeviceStorage MAX. */
+  var dsCopy = {};      // что лежит в DeviceStorage (прочитано при запуске или записано нами)
+  var restored = false; // копию из DeviceStorage уже прочитали: до этого в неё не пишем
+  var changed = false;  // при чтении что-то добавилось в localStorage
   function restore() {
-    if (!DS) return Promise.resolve();
+    if (!DS) { restored = true; return Promise.resolve(); }
     return Promise.all(KEYS.map(function (k) {
       return call(function () { return DS.getItem(k); }).then(function (r) {
         var v = val(r);
         dbg('get ' + k + ' → ' + (typeof v === 'string' ? v.slice(0, 60) : String(v)));
         if (typeof v !== 'string' || !v) return;
-        if (k === 'kartoteka_v5') ls(k, mergeProgress(ls(k), v));
-        else if (ls(k) == null) ls(k, v);
+        dsCopy[k] = v;
+        var before = ls(k), after = before;
+        if (k === 'kartoteka_v5') after = mergeProgress(before, v);
+        else if (before == null) after = v;
+        if (after !== before) { ls(k, after); changed = true; }
       }).catch(function (e) { dbg('get ' + k + ' ошибка ' + errText(e)); });
-    }));
+    })).then(function () { restored = true; });
   }
   var last = {};
   function backup(why) {
-    if (!DS) return;
+    if (!DS || !restored) return;
     KEYS.forEach(function (k) {
       var v = ls(k);
+      if (k === 'kartoteka_v5' && v != null && dsCopy[k]) v = mergeProgress(dsCopy[k], v);
       if (v != null && v !== last[k]) {
         last[k] = v;
         call(function () { return DS.setItem(k, v); })
-          .then(function () { dbg('set ' + k + ' ok (' + why + ')'); })
+          .then(function () { dsCopy[k] = v; dbg('set ' + k + ' ok (' + why + ')'); })
           .catch(function (e) { delete last[k]; dbg('set ' + k + ' ошибка ' + errText(e)); });
       }
     });
@@ -130,12 +137,19 @@ iframe{position:fixed;inset:0;width:100%;height:100%;border:0;display:block}
     f.title = 'Умник: пасьянс слов';
     f.addEventListener('load', function () { hookGame(f.contentWindow); });
     document.body.appendChild(f);
+    return f;
   }
 
-  var started = false;
-  function go() { if (!started) { started = true; startGame(); setTimeout(function () { backup('старт'); }, 3000); } }
-  restore().then(go, go);
-  setTimeout(go, 1500);   // не ждём хранилище дольше полутора секунд
+  var started = false, frame = null;
+  function go() { if (!started) { started = true; frame = startGame(); setTimeout(function () { backup('старт'); }, 3000); } }
+  /* Игра читает сохранения один раз при загрузке, поэтому ждём копию из DeviceStorage.
+     Если хранилище ответило позже 5 с и принесло прогресс, перезагружаем игру, иначе она
+     затёрла бы его своим пустым прогрессом. */
+  restore().then(function () {
+    if (!started) go();
+    else if (changed && frame) { dbg('прогресс пришёл поздно — перезагрузка игры'); try { frame.contentWindow.location.reload(); } catch (e) { frame.src = GAME_URL; } }
+  }, go);
+  setTimeout(go, 5000);
 
   setInterval(function () { backup('таймер'); }, 15000);
   document.addEventListener('visibilitychange', function () { if (document.hidden) backup('свернули'); });
