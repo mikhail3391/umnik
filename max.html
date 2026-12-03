@@ -22,30 +22,65 @@ iframe{position:fixed;inset:0;width:100%;height:100%;border:0;display:block}
   var GAME_URL = 'index.html?version=3';
   var KEYS = ['kartoteka_v5', 'umnik_opts', 'umnik_skip', 'umnik_skipoffer'];
   var WA = window.WebApp || null;
-  var DS = WA && WA.DeviceStorage && WA.platform !== 'web' ? WA.DeviceStorage : null;
+  var DS = WA && WA.DeviceStorage ? WA.DeviceStorage : null;
+  var DEBUG = /debug/.test(location.hash) || (function () { try { return WA.initDataUnsafe.start_param === 'debug'; } catch (e) { return false; } })();
+  var dbgLines = [];
+  function dbg(t) {
+    if (!DEBUG) return;
+    dbgLines.push(t); if (dbgLines.length > 14) dbgLines.shift();
+    var el = document.getElementById('maxdbg');
+    if (!el) { el = document.createElement('pre'); el.id = 'maxdbg'; el.style.cssText = 'position:fixed;left:4px;right:4px;bottom:4px;z-index:99999;margin:0;padding:6px;background:rgba(0,0,0,.8);color:#7f7;font:11px/1.3 monospace;white-space:pre-wrap;pointer-events:none'; document.body.appendChild(el); }
+    el.textContent = dbgLines.join('\n');
+  }
+  dbg('platform=' + (WA && WA.platform) + ' v=' + (WA && WA.version) + ' DS=' + !!DS + ' LS=' + (function () { try { localStorage.setItem('__t', '1'); localStorage.removeItem('__t'); return 'ok'; } catch (e) { return 'нет'; } })());
+  dbg('local progress=' + (ls('kartoteka_v5') || '—'));
 
   function ls(k, v) {
     try { if (arguments.length > 1) localStorage.setItem(k, v); else return localStorage.getItem(k); } catch (e) {}
     return null;
   }
-  function p(x) { return x && typeof x.then === 'function' ? x : Promise.resolve(x); }
+  function p(x) { try { return x && typeof x.then === 'function' ? x : Promise.resolve(x); } catch (e) { return Promise.reject(e); } }
+  function call(fn) { try { return p(fn()); } catch (e) { return Promise.reject(e); } }
   function val(r) { return r && typeof r === 'object' && 'value' in r ? r.value : r; }
+  function errText(e) { try { return JSON.stringify(e); } catch (x) { return String(e); } }
 
-  /* 1. Сохранения: если localStorage пуст (почистили webview), берём копию из DeviceStorage. */
+  /* Прогресс сливаем по уровням так же, как игра: лучший результат из двух копий. */
+  function mergeProgress(a, b) {
+    var A, B; try { A = JSON.parse(a || '{}') || {}; } catch (e) { A = {}; } try { B = JSON.parse(b || '{}') || {}; } catch (e) { B = {}; }
+    var r = {}, k;
+    for (k in A) r[k] = A[k];
+    for (k in B) { var x = r[k] || 0, y = B[k] || 0; r[k] = (x > 0 || y > 0) ? Math.max(x, y) : (x || y); }
+    return JSON.stringify(r);
+  }
+
+  /* 1. Сохранения: при запуске объединяем localStorage и копию в DeviceStorage MAX. */
   function restore() {
-    if (!DS || ls('kartoteka_v5')) return Promise.resolve();
+    if (!DS) return Promise.resolve();
     return Promise.all(KEYS.map(function (k) {
-      return p(DS.getItem(k)).then(function (r) { var v = val(r); if (typeof v === 'string' && v) ls(k, v); }).catch(function () {});
+      return call(function () { return DS.getItem(k); }).then(function (r) {
+        var v = val(r);
+        dbg('get ' + k + ' → ' + (typeof v === 'string' ? v.slice(0, 60) : String(v)));
+        if (typeof v !== 'string' || !v) return;
+        if (k === 'kartoteka_v5') ls(k, mergeProgress(ls(k), v));
+        else if (ls(k) == null) ls(k, v);
+      }).catch(function (e) { dbg('get ' + k + ' ошибка ' + errText(e)); });
     }));
   }
   var last = {};
-  function backup() {
+  function backup(why) {
     if (!DS) return;
     KEYS.forEach(function (k) {
       var v = ls(k);
-      if (v != null && v !== last[k]) { last[k] = v; p(DS.setItem(k, v)).catch(function () {}); }
+      if (v != null && v !== last[k]) {
+        last[k] = v;
+        call(function () { return DS.setItem(k, v); })
+          .then(function () { dbg('set ' + k + ' ok (' + why + ')'); })
+          .catch(function (e) { delete last[k]; dbg('set ' + k + ' ошибка ' + errText(e)); });
+      }
     });
   }
+  var soon = null;
+  function backupSoon(why) { clearTimeout(soon); soon = setTimeout(function () { backup(why); }, 200); }
 
   /* 2. Тактильный отклик: оборачиваем sfx() игры. */
   var H = WA && WA.HapticFeedback && WA.platform !== 'web' && WA.platform !== 'desktop' ? WA.HapticFeedback : null;
@@ -65,6 +100,13 @@ iframe{position:fixed;inset:0;width:100%;height:100%;border:0;display:block}
   function hookGame(win) {
     try {
       var doc = win.document;
+      /* Каждая запись игры в localStorage сразу копируется в DeviceStorage. */
+      var SP = win.Storage && win.Storage.prototype;
+      if (SP && !SP.setItem.__max) {
+        var set0 = SP.setItem;
+        SP.setItem = function (k) { var r = set0.apply(this, arguments); if (KEYS.indexOf(k) >= 0) backupSoon('запись ' + k); return r; };
+        SP.setItem.__max = true;
+      }
       if (H && typeof win.sfx === 'function' && !win.sfx.__max) {
         var orig = win.sfx;
         win.sfx = function (kind) { buzz(kind); return orig.apply(this, arguments); };
@@ -91,13 +133,13 @@ iframe{position:fixed;inset:0;width:100%;height:100%;border:0;display:block}
   }
 
   var started = false;
-  function go() { if (!started) { started = true; startGame(); } }
+  function go() { if (!started) { started = true; startGame(); setTimeout(function () { backup('старт'); }, 3000); } }
   restore().then(go, go);
   setTimeout(go, 1500);   // не ждём хранилище дольше полутора секунд
 
-  setInterval(backup, 15000);
-  document.addEventListener('visibilitychange', function () { if (document.hidden) backup(); });
-  window.addEventListener('pagehide', backup);
+  setInterval(function () { backup('таймер'); }, 15000);
+  document.addEventListener('visibilitychange', function () { if (document.hidden) backup('свернули'); });
+  window.addEventListener('pagehide', function () { backup('закрыли'); });
 })();
 </script>
 </body>
