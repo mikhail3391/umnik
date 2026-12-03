@@ -448,7 +448,9 @@ const clone=o=>JSON.parse(JSON.stringify(o));
 const TYPE={'лёгкий':'лёгкий','обычный':'обычный','трудный':'трудный','вершина':'вершина ящика'};
 /* звания, темы, петлицы, штамп */
 const RANKS=[[162,'Академик'],[81,'Профессор'],[54,'Магистр'],[27,'Архивариус'],[18,'Эрудит'],[9,'Знаток'],[6,'Любитель'],[3,'Новичок']];
-function passed(){return Object.keys(progress).filter(k=>progress[k]>0).length;}
+/* в звание идут пройденные уровни, пропущенные за рекламу (-1) и обучение, если его пропустили (9 уровней, без двойного счёта) */
+function passed(){let n=0;for(let i=0;i<LEVELS.length;i++)if(progress[i]>0||progress[i]===-1||(skipped&&i<9))n++;return n;}
+function skipTut(){const r0=rank();skipped=true;try{localStorage.setItem('umnik_skip','1');}catch(e){}start(9);const r1=rank();if(r1!==r0)setTimeout(()=>showRank(r1,passed()),400);}
 function rank(){const n=passed();for(const [k,r] of RANKS)if(n>=k)return r;return 'без звания';}
 const THEMES=[{id:'cloth',name:'Сукно',lv:0},{id:'wood',name:'Дерево',lv:0},{id:'box',name:'Шкатулка',lv:27}];
 let opts={theme:'cloth',dim:false,all:false,music:true,sfx:true};
@@ -882,8 +884,8 @@ function tap(target){
 app.addEventListener('click',e=>{
   if(app.dataset.justDragged)return;
   const t=e.target;
-  if(t.closest('#skipOfferBtn')){skipped=true;try{localStorage.setItem('umnik_skip','1');}catch(e){}start(9);return;}
-  if(t.closest('#skip')){skipped=true;try{localStorage.setItem('umnik_skip','1');}catch(e){}start(9);return;}
+  if(t.closest('#skipOfferBtn')){skipTut();return;}
+  if(t.closest('#skip')){skipTut();return;}
   if(t.closest('#stock')){if(busy||S.lost)return;const p=rects();const snap=clone(S);if(draw(S)){sfx('draw');history.push(snap);if(history.length>60)history.shift();sel=null;coachMsg=null;render(p);}return;}
   if(t.closest('#undo')){if(history.length&&!busy&&!S.lost){
     /* три отмены на уровень бесплатно, дальше — за ролик с наградой */
@@ -909,7 +911,7 @@ app.addEventListener('click',e=>{
     const a=document.querySelector('[data-src="'+h.src+'"]'),b=zoneEl(h.zone);[a,b].forEach(x=>x&&x.classList.add('hint'));
     say(h.why==='cat'?'Раздел можно убрать в свободный ящик.':h.why==='word'?'Эта карточка подходит к открытому ящику.':h.why==='merge'?'Эти карточки из одного раздела.':'Освободите карточку под этой стопкой.');return;}
   if(t.closest('#skipLv')){const li=S.li;$('lose').hidden=true;
-    showAd(()=>{if(!progress[li])progress[li]=-1;fails={li:-1,n:0};save();start(Math.min(li+1,LEVELS.length-1));},
+    showAd(()=>{const r0=rank();if(!progress[li])progress[li]=-1;fails={li:-1,n:0};save();start(Math.min(li+1,LEVELS.length-1));const r1=rank();if(r1!==r0)setTimeout(()=>showRank(r1,passed()),400);},
       ()=>{$('lose').hidden=false;$('skipLv').focus();},'пропустить уровень');return;}
   if(t.closest('#restart')||t.closest('#again')||t.closest('#retry')){start(S.li);return;}
   if(t.closest('#next')){if($('next').dataset.fin){showFinale();return;}start(Math.min(S.li+1,LEVELS.length-1));return;}
