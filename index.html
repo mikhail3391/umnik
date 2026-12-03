@@ -571,7 +571,7 @@ function render(prev){
     if(!col.length){const e=document.createElement('div');e.className='empty';e.tabIndex=0;e.setAttribute('role','button');e.setAttribute('aria-label','Свободное место');d.appendChild(e);}
     const rs=runStart(S,ci);
     col.forEach((id,i)=>{
-      const up=S.up[id],el=up?cardEl(id,i>=rs?{src:'c'+ci+':'+i}:{}):cardEl(id,{back:true});
+      const up=S.up[id],el=up?cardEl(id,i>=rs?{src:'c'+ci+':'+rs}:{}):cardEl(id,{back:true});
       if(i>0)el.style.setProperty('--o',(S.up[col[i-1]]?Math.round(dim.ch*.5):Math.max(8,Math.round(dim.ch*.17)))+'px');
       d.appendChild(el);
     });
@@ -836,7 +836,7 @@ let drag=null;
 const app=$('app');
 app.addEventListener('pointerdown',e=>{
   const card=e.target.closest('.card.can');if(!card||busy||S.lost||e.button>0)return;
-  const els=[card];if(card.dataset.src!=='w'){let n=card.nextElementSibling;while(n){els.push(n);n=n.nextElementSibling;}}
+  const first=[...card.parentNode.children].find(x=>x.dataset.src===card.dataset.src)||card;const els=[first];if(card.dataset.src!=='w'){let n=first.nextElementSibling;while(n){els.push(n);n=n.nextElementSibling;}}
   drag={src:card.dataset.src,els,x:e.clientX,y:e.clientY,moved:false,id:e.pointerId};
 });
 app.addEventListener('pointermove',e=>{
