@@ -267,6 +267,36 @@ button{font:inherit;color:inherit}
   .slot.hint,.empty.hint{animation:none!important;outline:4px solid #FFD000;outline-offset:3px;box-shadow:0 0 22px 6px rgba(255,200,0,.75)}}
 @media (prefers-reduced-motion:reduce){.card.hint,.slot.hint,.empty.hint,.stock.hint,.drawer .card.cat,.drawer.full,.card.shake,.slot.shake,.empty.shake,.stamp.on{animation-duration:.01s}}
 </style>
+<!-- Яндекс Метрика (счётчик 114858757): посещения, площадка, события уровней. Без вебвизора и карты кликов. -->
+<script>
+(function(){
+  var ID=114858757;
+  function plat(){
+    var h=location.hostname,ref='';try{ref=document.referrer||'';}catch(e){}
+    if(/(^|\.)(yandex\.[a-z]+|playhop\.com|yandex\.net)$/.test(h)||window.YaGames)return 'yandex';
+    if(h==='appassets.androidplatform.net'||location.protocol==='file:')return 'rustore';
+    try{if(window.parent!==window){var p=window.parent.location.pathname;
+      if(/max\.html$/.test(p))return 'max';if(/vk\.html$/.test(p))return 'vk';if(/tg\.html$/.test(p))return 'tg';return 'iframe';}}catch(e){}
+    if(/vkplay|vk\.(com|ru)|ok\.ru/.test(ref))return 'vkplay';
+    return window.parent!==window?'iframe':'site';
+  }
+  function src(){try{var w=window.parent.WebApp||window.parent.Telegram&&window.parent.Telegram.WebApp;var s=w&&w.initDataUnsafe&&w.initDataUnsafe.start_param;return s||'';}catch(e){return '';}}
+  function dev(){try{var w=window.parent.WebApp;if(w&&w.platform)return w.platform;}catch(e){}return /Mobi|Android|iPhone|iPad/.test(navigator.userAgent)?'mobile':'desktop';}
+  var P=plat(),S=src(),D=dev();
+  window.ym=window.ym||function(){(window.ym.a=window.ym.a||[]).push(arguments)};window.ym.l=1*new Date();
+  try{var k=document.createElement('script');k.async=1;k.src='https://mc.yandex.ru/metrika/tag.js?id='+ID;document.head.appendChild(k);}catch(e){}
+  var ref='';try{ref=window.parent!==window?(window.parent.document.referrer||document.referrer):document.referrer;}catch(e){ref=document.referrer;}
+  try{ym(ID,'init',{clickmap:false,trackLinks:false,accurateTrackBounce:true,webvisor:false,referrer:ref,params:{platform:P,device:D,source:S||'—'}});}catch(e){}
+  /* событие: цель Метрики + параметр визита «уровни → событие → номер уровня» */
+  window.umStat=function(name,level,extra){
+    try{
+      var o={platform:P};if(level!=null)o.level=level;if(extra)for(var x in extra)o[x]=extra[x];
+      ym(ID,'reachGoal',name,o);
+      var t={};t[name]={};t[name][level!=null?String(level):'—']=1;ym(ID,'params',{events:t,platform:P});
+    }catch(e){}
+  };
+})();
+</script>
 </head>
 <body>
 <div class="app" id="app" data-theme="cloth">
@@ -450,7 +480,7 @@ const TYPE={'лёгкий':'лёгкий','обычный':'обычный','т�
 const RANKS=[[162,'Академик'],[81,'Профессор'],[54,'Магистр'],[27,'Архивариус'],[18,'Эрудит'],[9,'Знаток'],[6,'Любитель'],[3,'Новичок']];
 /* в звание идут пройденные уровни, пропущенные за рекламу (-1) и обучение, если его пропустили (9 уровней, без двойного счёта) */
 function passed(){let n=0;for(let i=0;i<LEVELS.length;i++)if(progress[i]>0||progress[i]===-1||(skipped&&i<9))n++;return n;}
-function skipTut(){const r0=rank();skipped=true;try{localStorage.setItem('umnik_skip','1');}catch(e){}start(9);const r1=rank();if(r1!==r0)setTimeout(()=>showRank(r1,passed()),400);}
+function skipTut(){window.umStat&&umStat('tutorial_skip',S?S.li+1:null);const r0=rank();skipped=true;try{localStorage.setItem('umnik_skip','1');}catch(e){}start(9);const r1=rank();if(r1!==r0)setTimeout(()=>showRank(r1,passed()),400);}
 function rank(){const n=passed();for(const [k,r] of RANKS)if(n>=k)return r;return 'без звания';}
 const THEMES=[{id:'cloth',name:'Сукно',lv:0},{id:'wood',name:'Дерево',lv:0},{id:'box',name:'Шкатулка',lv:27}];
 let opts={theme:'cloth',dim:false,all:false,music:true,sfx:true};
@@ -702,7 +732,7 @@ function checkLose(){
   L.cats.forEach((c,ci)=>{if(S.done.includes(ci))return;const p=document.createElement('div');const b=document.createElement('b');b.textContent=c[0]+': ';p.appendChild(b);p.appendChild(document.createTextNode(c[1].join(', ')));w.appendChild(p);});
   /* три проигрыша подряд на одном уровне за сессию — можно пропустить его за рекламу */
   fails=fails.li===S.li?{li:S.li,n:fails.n+1}:{li:S.li,n:1};
-  sfx('lose');
+  sfx('lose');window.umStat&&umStat('level_lose',S.li+1,{attempt:fails.n});
   $('skipLv').hidden=NOADS||!(fails.n>=3&&S.li<LEVELS.length-1&&!progress[S.li]);
   $('lose').hidden=false;gpSync();$('retry').focus();return true;
 }
@@ -713,7 +743,7 @@ function after(){
   const fr=full.map(i=>{const e=zoneEl('f'+i);return e&&e.getBoundingClientRect();}).filter(Boolean);
   setTimeout(()=>{const p=rects();settle(S);busy=false;render(p);sfx(won(S)?'win':'set');if(!won(S))fr.forEach(r=>FX.set(r.left+r.width/2,r.top+r.height*.45,r.width));
     if(won(S)){const st=S.mistakes===0?3:S.mistakes<=four(LEVELS[S.li])?2:1;
-      const was=THEMES.filter(open_).map(t=>t.id),r0=rank();progress[S.li]=Math.max(progress[S.li]||0,st);fails={li:-1,n:0};save();const r1=rank();
+      const was=THEMES.filter(open_).map(t=>t.id),r0=rank();progress[S.li]=Math.max(progress[S.li]||0,st);fails={li:-1,n:0};save();const r1=rank();window.umStat&&umStat('level_win',S.li+1,{stars:st,mistakes:S.mistakes});
       const nt=THEMES.find(t=>open_(t)&&!was.includes(t.id));
       const sp=$('stamp');sp.innerHTML=stampSvg(st);sp.setAttribute('aria-label','Оценка: '+GRADE[st][1]);sp.classList.remove('on');void sp.getBoundingClientRect();sp.classList.add('on');
       $('unlock').hidden=!nt;$('tryTheme').hidden=!nt;if(nt){$('unlock').textContent='Открыто оформление «'+nt.name+'».';$('tryTheme').dataset.theme=nt.id;}
@@ -817,7 +847,7 @@ const FX=(()=>{
     stop(){parts=[];}
   };
 })();
-function showRank(r,n){
+function showRank(r,n){window.umStat&&umStat('rank_up',n,{rank:r});
   $('rankT').textContent=r;$('rankB').innerHTML=rankBadge(n);$('rankP').textContent='Пройдено уровней: '+n+'.';
   $('rankF').textContent='приказ № '+n;$('rankUp').hidden=false;$('rankOk').focus();
   requestAnimationFrame(()=>{const b=$('rankB').getBoundingClientRect();FX.rank(b.left+b.width/2,b.top+b.height/2);});}
@@ -835,7 +865,7 @@ function showAd(cb,cancel,label){
   showAd.cb=cb;showAd.cancel=cancel;$('adOk').textContent=label||'получить подсказку';$('ad').hidden=false;$('adOk').focus();}
 function openMenu(){render();$('mRank').textContent='Звание: '+rank()+' · пройдено уровней: '+passed();$('menu').hidden=false;gpSync();gpSync();
   const cur=$('levels').querySelector('.cur');if(cur)cur.scrollIntoView({block:'center'});$('menuClose').focus();}
-function start(li){gp(true);hintsLeft=HINTS;$('menu').hidden=true;$('ad').hidden=true;S=newGame(li,1000+li*31);sel=null;history=[];undos=UNDOS;busy=false;coachMsg=null;$('win').hidden=true;$('lose').hidden=true;$('rankUp').hidden=true;$('finale').hidden=true;render.scrolled=false;render();gpSync();}
+function start(li){gp(true);hintsLeft=HINTS;$('menu').hidden=true;$('ad').hidden=true;S=newGame(li,1000+li*31);sel=null;history=[];undos=UNDOS;busy=false;coachMsg=null;$('win').hidden=true;$('lose').hidden=true;$('rankUp').hidden=true;$('finale').hidden=true;render.scrolled=false;render();gpSync();window.umStat&&umStat('level_start',li+1);}
 
 /* нажатия и перетаскивание */
 let drag=null;
@@ -915,7 +945,7 @@ app.addEventListener('click',e=>{
     const a=document.querySelector('[data-src="'+h.src+'"]'),b=zoneEl(h.zone);[a,b].forEach(x=>x&&x.classList.add('hint'));
     say(h.why==='cat'?'Раздел можно убрать в свободный ящик.':h.why==='word'?'Эта карточка подходит к открытому ящику.':h.why==='merge'?'Эти карточки из одного раздела.':'Освободите карточку под этой стопкой.');return;}
   if(t.closest('#skipLv')){const li=S.li;$('lose').hidden=true;
-    showAd(()=>{const r0=rank();if(!progress[li])progress[li]=-1;fails={li:-1,n:0};save();start(Math.min(li+1,LEVELS.length-1));const r1=rank();if(r1!==r0)setTimeout(()=>showRank(r1,passed()),400);},
+    showAd(()=>{window.umStat&&umStat('level_skip_ad',li+1);const r0=rank();if(!progress[li])progress[li]=-1;fails={li:-1,n:0};save();start(Math.min(li+1,LEVELS.length-1));const r1=rank();if(r1!==r0)setTimeout(()=>showRank(r1,passed()),400);},
       ()=>{$('lose').hidden=false;$('skipLv').focus();},'пропустить уровень');return;}
   if(t.closest('#restart')||t.closest('#again')||t.closest('#retry')){start(S.li);return;}
   if(t.closest('#next')){if($('next').dataset.fin){showFinale();return;}start(Math.min(S.li+1,LEVELS.length-1));return;}
