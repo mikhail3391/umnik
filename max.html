@@ -1,0 +1,104 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<title>Умник: пасьянс слов</title>
+<style>
+html,body{margin:0;padding:0;width:100%;height:100%;overflow:hidden;background:#1F5B45;overscroll-behavior:none}
+iframe{position:fixed;inset:0;width:100%;height:100%;border:0;display:block}
+</style>
+<!-- MAX Bridge: https://dev.max.ru/docs/webapps/bridge/ -->
+<script src="https://st.max.ru/js/max-web-app.js"></script>
+</head>
+<body>
+<script>
+/* Умник для мини-приложения MAX.
+   Игра — index.html (сборка без рекламы) во фрейме того же сайта.
+   Обёртка добавляет: кнопку «Назад» MAX (в игре открывает меню),
+   тактильный отклик на ходы, копию сохранений в DeviceStorage MAX. */
+(function () {
+  'use strict';
+  var GAME_URL = 'index.html?version=3';
+  var KEYS = ['kartoteka_v5', 'umnik_opts', 'umnik_skip', 'umnik_skipoffer'];
+  var WA = window.WebApp || null;
+  var DS = WA && WA.DeviceStorage && WA.platform !== 'web' ? WA.DeviceStorage : null;
+
+  function ls(k, v) {
+    try { if (arguments.length > 1) localStorage.setItem(k, v); else return localStorage.getItem(k); } catch (e) {}
+    return null;
+  }
+  function p(x) { return x && typeof x.then === 'function' ? x : Promise.resolve(x); }
+  function val(r) { return r && typeof r === 'object' && 'value' in r ? r.value : r; }
+
+  /* 1. Сохранения: если localStorage пуст (почистили webview), берём копию из DeviceStorage. */
+  function restore() {
+    if (!DS || ls('kartoteka_v5')) return Promise.resolve();
+    return Promise.all(KEYS.map(function (k) {
+      return p(DS.getItem(k)).then(function (r) { var v = val(r); if (typeof v === 'string' && v) ls(k, v); }).catch(function () {});
+    }));
+  }
+  var last = {};
+  function backup() {
+    if (!DS) return;
+    KEYS.forEach(function (k) {
+      var v = ls(k);
+      if (v != null && v !== last[k]) { last[k] = v; p(DS.setItem(k, v)).catch(function () {}); }
+    });
+  }
+
+  /* 2. Тактильный отклик: оборачиваем sfx() игры. */
+  var H = WA && WA.HapticFeedback && WA.platform !== 'web' && WA.platform !== 'desktop' ? WA.HapticFeedback : null;
+  function buzz(kind) {
+    if (!H) return;
+    try {
+      if (kind === 'pick' || kind === 'draw') H.selectionChanged();
+      else if (kind === 'place') H.impactOccurred('light');
+      else if (kind === 'set') H.impactOccurred('medium');
+      else if (kind === 'wrong') H.notificationOccurred('error');
+      else if (kind === 'win') H.notificationOccurred('success');
+      else if (kind === 'lose') H.notificationOccurred('warning');
+    } catch (e) {}
+  }
+
+  /* 3. Кнопка «Назад»: в игре — открыть меню; в меню кнопку прячем, «Назад» закрывает приложение. */
+  function hookGame(win) {
+    try {
+      var doc = win.document;
+      if (H && typeof win.sfx === 'function' && !win.sfx.__max) {
+        var orig = win.sfx;
+        win.sfx = function (kind) { buzz(kind); return orig.apply(this, arguments); };
+        win.sfx.__max = true;
+      }
+      if (!WA || !WA.BackButton) return;
+      var menu = doc.getElementById('menu');
+      if (!menu) return;
+      var onBack = function () { var b = doc.getElementById('menuBtn'); if (b) b.click(); };
+      WA.BackButton.onClick(onBack);
+      var sync = function () { try { if (menu.hidden) WA.BackButton.show(); else WA.BackButton.hide(); } catch (e) {} };
+      new win.MutationObserver(sync).observe(menu, { attributes: true, attributeFilter: ['hidden'] });
+      sync();
+    } catch (e) { console.error(e); }
+  }
+
+  function startGame() {
+    var f = document.createElement('iframe');
+    f.src = GAME_URL;
+    f.allow = 'autoplay; fullscreen';
+    f.title = 'Умник: пасьянс слов';
+    f.addEventListener('load', function () { hookGame(f.contentWindow); });
+    document.body.appendChild(f);
+  }
+
+  var started = false;
+  function go() { if (!started) { started = true; startGame(); } }
+  restore().then(go, go);
+  setTimeout(go, 1500);   // не ждём хранилище дольше полутора секунд
+
+  setInterval(backup, 15000);
+  document.addEventListener('visibilitychange', function () { if (document.hidden) backup(); });
+  window.addEventListener('pagehide', backup);
+})();
+</script>
+</body>
+</html>
