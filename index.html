@@ -506,9 +506,13 @@ function arrange(wide){
 }
 function size(){
   /* широкий экран (компьютер, планшет боком): колода слева, кнопки справа, карточки крупнее */
-  const wide=innerWidth>=880&&innerHeight>=420&&innerWidth>=innerHeight*1.2;$('app').classList.toggle('wide',wide);arrange(wide);
+  /* ширина, которую займут стол и две боковые колонки (колонка не уже 230 px) — всё должно влезть без прокрутки */
+  const need=c=>{const k=Math.max(1,Math.min(1.6,c/170));return c*4+12*3+20+2*Math.max(c*1.15,230)+2*28*k+24;};
+  let wcw=Math.min(300,Math.floor((innerHeight-86)/5.61/.7),Math.floor((innerWidth*.96-150)/6.4));
+  while(wcw>=100&&need(wcw)>innerWidth)wcw--;
+  const wide=innerWidth>=880&&innerHeight>=420&&innerWidth>=innerHeight*1.2&&wcw>=100;$('app').classList.toggle('wide',wide);arrange(wide);
   const w=Math.min($('app').clientWidth,720)-20,gap=wide?12:w<420?6:10;
-  const cw=wide?Math.max(100,Math.min(300,Math.floor((innerHeight-86)/5.61/.7),Math.floor((innerWidth*.96-150)/6.4))):Math.max(64,Math.min(160,Math.floor((w-gap*3)/4))),ch=Math.round(cw*.7);
+  const cw=wide?wcw:Math.max(64,Math.min(160,Math.floor((w-gap*3)/4),Math.floor((innerHeight-200)/3))),ch=Math.round(cw*.7);
   const slots=S?LEVELS[S.li].slots:3,dh=Math.round(Math.min(ch*1.6,((cw*4+gap*3)-gap*(slots-1))/slots*.74));
   const st=$('app').style;st.setProperty('--k',wide?Math.max(1,Math.min(1.6,cw/170)).toFixed(3):'1');st.setProperty('--cw',cw+'px');st.setProperty('--ch',ch+'px');st.setProperty('--gap',gap+'px');st.setProperty('--dh',dh+'px');st.setProperty('--slots',slots);
   return{cw,ch,dh};
