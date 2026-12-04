@@ -266,6 +266,7 @@ button{font:inherit;color:inherit}
   .card.hint,.stock.hint,.drawer:has(.hint) .card.cat{animation:none!important;filter:drop-shadow(0 0 3px #FFF3A0) drop-shadow(0 0 9px #FFD000) drop-shadow(0 0 16px rgba(255,190,0,.9))!important}
   .slot.hint,.empty.hint{animation:none!important;outline:4px solid #FFD000;outline-offset:3px;box-shadow:0 0 22px 6px rgba(255,200,0,.75)}}
 @media (prefers-reduced-motion:reduce){.card.hint,.slot.hint,.empty.hint,.stock.hint,.drawer .card.cat,.drawer.full,.card.shake,.slot.shake,.empty.shake,.stamp.on{animation-duration:.01s}}
+.rsyBanner{margin-top:14px;width:100%;overflow:hidden}.rsyBanner:empty{display:none}
 </style>
 <!-- Яндекс Метрика (счётчик 114858757): посещения, площадка, события уровней. Без вебвизора и карты кликов. -->
 <script>
@@ -467,7 +468,11 @@ const $=id=>document.getElementById(id);
 let fails={li:-1,n:0};let S=null,sel=null,history=[],busy=false,coachMsg=null,progress={},undos=3,hintsLeft=2;
 const HINTS=2;
 /* сборка: 'yandex' — с роликами за награду; 'vk' — без рекламы (VK Play, первое время) */
-const BUILD='vk',NOADS=BUILD!=='yandex';
+/* РСЯ: свой домен *.ruotsigames.ru — напрямую или внутри MAX (max.html); там реклама есть и награды за неё работают */
+const RSY=(()=>{try{if(!/(^|\.)ruotsigames\.ru$/.test(location.hostname))return false;
+  if(window.parent===window)return true;return /max\.html$/.test(window.parent.location.pathname);}catch(e){return false;}})();
+let rsyFull=null;
+const BUILD='vk',NOADS=BUILD!=='yandex'&&!RSY;
 const DEV=/[?&]dev\b/.test(location.search)||(()=>{try{return localStorage.getItem('umnik_dev')==='1'}catch(e){return false}})();
 if(DEV)window.__g=()=>S;
 const UNDOS=3;
@@ -862,7 +867,7 @@ function showHint(){const h=hint(S);sel=null;render();if(!h)return;
 function showAd(cb,cancel,label){
   if(window.ysdk&&ysdk.adv){let ok=false;gpAd=true;gpSync();ysdk.adv.showRewardedVideo({callbacks:{onRewarded:()=>{ok=true;},onClose:()=>{gpAd=false;if(ok)cb();else cancel&&cancel();gpSync();},onError:()=>{gpAd=false;cancel&&cancel();gpSync();}}});return;}
   if(onYandex()){cancel&&cancel();return;} /* на площадке без SDK своих «рекламных» окон не показываем */
-  showAd.cb=cb;showAd.cancel=cancel;$('adOk').textContent=label||'получить подсказку';$('ad').hidden=false;$('adOk').focus();}
+  showAd.cb=cb;showAd.cancel=cancel;$('adOk').textContent=label||'получить подсказку';if(RSY){$('adT').textContent='Посмотреть рекламу?';$('ad').querySelector('p').textContent='После короткой рекламы получите награду.';}$('ad').hidden=false;$('adOk').focus();}
 function openMenu(){render();$('mRank').textContent='Звание: '+rank()+' · пройдено уровней: '+passed();$('menu').hidden=false;gpSync();gpSync();
   const cur=$('levels').querySelector('.cur');if(cur)cur.scrollIntoView({block:'center'});$('menuClose').focus();}
 function start(li){gp(true);hintsLeft=HINTS;$('menu').hidden=true;$('ad').hidden=true;S=newGame(li,1000+li*31);sel=null;history=[];undos=UNDOS;busy=false;coachMsg=null;$('win').hidden=true;$('lose').hidden=true;$('rankUp').hidden=true;$('finale').hidden=true;render.scrolled=false;render();gpSync();window.umStat&&umStat('level_start',li+1);}
@@ -935,7 +940,7 @@ app.addEventListener('click',e=>{
     if(!h0){sel=null;render();say('Ходов не осталось. Начните уровень заново.',true);return;}
     if(LEVELS[S.li].box>1&&hintsLeft<=0){if(NOADS)say('Подсказки на этот уровень закончились.');else showAd(()=>{showHint();});return;}
     if(LEVELS[S.li].box>1)hintsLeft--;showHint();return;}
-  if(t.closest('#adOk')){$('ad').hidden=true;const f=showAd.cb;showAd.cb=null;showAd.cancel=null;f&&f();return;}
+  if(t.closest('#adOk')){$('ad').hidden=true;const f=showAd.cb;showAd.cb=null;showAd.cancel=null;if(rsyFull){window.umStat&&umStat('rsy_reward',S?S.li+1:null);rsyFull(()=>{f&&f();});}else f&&f();return;}
   if(t.closest('#adNo')){$('ad').hidden=true;const c=showAd.cancel;showAd.cb=null;showAd.cancel=null;c&&c();return;}
   if(t.closest('#menuBtn')){openMenu();return;}
   if(t.closest('#menuT')){/* 7 нажатий на заголовок меню — режим проверки: все уровни и темы открыты */openMenu.tap=(openMenu.tap||0)+1;if(openMenu.tap>=7){try{localStorage.setItem('umnik_dev',DEV?'0':'1');}catch(e){}location.reload();}return;}
@@ -1084,6 +1089,38 @@ function boot(data){
 }
 window.claude?.hot?.ready?window.claude.hot.ready(boot):boot(window.claude?.hot?.data??{});
 try{document.fonts&&document.fonts.ready.then(()=>S&&render());document.fonts&&document.fonts.addEventListener&&document.fonts.addEventListener('loadingdone',()=>S&&render());}catch(e){}
+/* ---------- РСЯ (Рекламная сеть Яндекса), сайт umnik.ruotsigames.ru (ID 20587543) ----------
+   Только на своём домене: напрямую и внутри MAX (max.html). В ВК/ОК, на Яндекс Играх и в APK не грузится.
+   Полноэкранный — между уровнями: не раньше 4-го уровня, каждый 3-й переход, не чаще раза в 3 минуты.
+   Баннер — в окне «Картотека в порядке» и в меню.
+   За награду (подсказка, отмена хода, пропуск уровня) — тот же полноэкранный: награда после закрытия, и если реклама не пришла. */
+if(RSY){
+  const TOUCH=(()=>{try{const w=window.parent.WebApp;if(w&&w.platform)return w.platform!=='web';}catch(e){}return /Mobi|Android|iPhone|iPad/.test(navigator.userAgent);})();
+  const FULL=TOUCH?'R-A-20587543-1':'R-A-20587543-2',BANNER='R-A-20587543-3';
+  window.yaContextCb=window.yaContextCb||[];
+  {const sc=document.createElement('script');sc.src='https://yandex.ru/ads/system/context.js';sc.async=true;document.head.appendChild(sc);}
+  const t0=Date.now();let lastAd=0,nexts=0,adBusy=false,page=0;
+  rsyFull=function(done){
+    if(adBusy){done();return;}adBusy=true;gpAd=true;gpSync();
+    let fin=false,shown=false;
+    const end=()=>{if(fin)return;fin=true;adBusy=false;gpAd=false;gpSync();done();};
+    setTimeout(()=>{if(!shown)end();},6000);setTimeout(end,90000);
+    window.yaContextCb.push(()=>{try{Ya.Context.AdvManager.render({blockId:FULL,type:'fullscreen',platform:TOUCH?'touch':'desktop',
+      onRender:()=>{shown=true;lastAd=Date.now();window.umStat&&umStat('rsy_fullscreen',S?S.li+1:null);},onClose:end,onError:end});}catch(e){end();}});
+  };
+  document.addEventListener('click',e=>{
+    const b=e.target.closest&&e.target.closest('#next');if(!b||b.dataset.fin||b.dataset.adPass)return;
+    nexts++;const now=Date.now();
+    if(nexts%3||!S||S.li<3||now-lastAd<180000||now-t0<60000)return;
+    e.stopPropagation();e.preventDefault();
+    rsyFull(()=>{b.dataset.adPass='1';b.click();delete b.dataset.adPass;});
+  },true);
+  function rsyBanner(el){el.textContent='';const id='rsyB'+(++page);const d=document.createElement('div');d.id=id;el.appendChild(d);
+    window.yaContextCb.push(()=>{try{Ya.Context.AdvManager.render({blockId:BANNER,renderTo:id,pageNumber:page});}catch(e){}});}
+  ['win','menu'].forEach(k=>{const ov=$(k),sh=ov&&ov.querySelector('.sheet');if(!sh)return;
+    const el=document.createElement('div');el.className='rsyBanner';sh.appendChild(el);
+    new MutationObserver(()=>{if(!ov.hidden)rsyBanner(el);}).observe(ov,{attributes:true,attributeFilter:['hidden']});});
+}
 }
 </script>
 </body>
