@@ -16,11 +16,14 @@ iframe{position:fixed;inset:0;width:100%;height:100%;border:0;display:block}
 /* Умник для мини-приложения MAX.
    Игра — index.html во фрейме того же сайта (на umnik.ruotsigames.ru — с рекламой РСЯ).
    Обёртка добавляет: кнопку «Назад» MAX (в игре открывает меню),
-   тактильный отклик на ходы, копию сохранений в DeviceStorage MAX. */
+   тактильный отклик на ходы, копию сохранений в DeviceStorage MAX и на сервере (SAVE_URL). */
 (function () {
   'use strict';
   var GAME_URL = 'index.html?version=5';
   var KEYS = ['kartoteka_v5', 'umnik_opts', 'umnik_skip', 'umnik_skipoffer'];
+  /* Сервер сохранений (Яндекс Облако, функция umnik-saves): общий прогресс для телефона и ПК.
+     В веб-версии MAX DeviceStorage не работает — там это единственное хранилище. Пусто — выключено. */
+  var SAVE_URL = 'https://functions.yandexcloud.net/d4e36cnbhiil3rrdb0ch';
   var WA = window.WebApp || null;
   var DS = WA && WA.DeviceStorage ? WA.DeviceStorage : null;
   var DEBUG = /debug/.test(location.hash) || (function () { try { return WA.initDataUnsafe.start_param === 'debug'; } catch (e) { return false; } })();
@@ -57,7 +60,34 @@ iframe{position:fixed;inset:0;width:100%;height:100%;border:0;display:block}
   var dsCopy = {};      // что лежит в DeviceStorage (прочитано при запуске или записано нами)
   var restored = false; // копию из DeviceStorage уже прочитали: до этого в неё не пишем
   var changed = false;  // при чтении что-то добавилось в localStorage
+  /* Сервер: тело text/plain, чтобы браузер не делал предварительный запрос CORS. */
+  var INIT = WA && WA.initData ? WA.initData : '';
+  var remoteLast = null, remoteOk = false;
+  function remote(data) {
+    if (!SAVE_URL || !INIT || !window.fetch) return Promise.reject('off');
+    var ctl = window.AbortController ? new AbortController() : null;
+    var to = setTimeout(function () { if (ctl) ctl.abort(); }, 4500);
+    return fetch(SAVE_URL, { method: 'POST', headers: { 'Content-Type': 'text/plain' }, body: JSON.stringify({ initData: INIT, data: data || undefined }), keepalive: true, signal: ctl ? ctl.signal : undefined })
+      .then(function (r) { clearTimeout(to); if (!r.ok) throw 'http ' + r.status; return r.json(); })
+      .then(function (j) { return (j && j.data) || {}; });
+  }
+  function restoreRemote() {
+    return remote(null).then(function (d) {
+      remoteOk = true; remoteLast = JSON.stringify(d);
+      dbg('server: ' + Object.keys(d).join(',') + ' ' + String(d.kartoteka_v5 || '').slice(0, 60));
+      KEYS.forEach(function (k) {
+        var v = d[k]; if (typeof v !== 'string' || !v) return;
+        var before = ls(k), after = before;
+        if (k === 'kartoteka_v5') after = mergeProgress(before, v);
+        else if (before == null) after = v;
+        if (after !== before) { ls(k, after); changed = true; }
+      });
+    }).catch(function (e) { dbg('server get ошибка ' + errText(e)); });
+  }
   function restore() {
+    return Promise.all([restoreDS(), restoreRemote()]);
+  }
+  function restoreDS() {
     if (!DS) { restored = true; return Promise.resolve(); }
     return Promise.all(KEYS.map(function (k) {
       return call(function () { return DS.getItem(k); }).then(function (r) {
@@ -74,6 +104,7 @@ iframe{position:fixed;inset:0;width:100%;height:100%;border:0;display:block}
   }
   var last = {};
   function backup(why) {
+    backupRemote(why);
     if (!DS || !restored) return;
     KEYS.forEach(function (k) {
       var v = ls(k);
@@ -85,6 +116,16 @@ iframe{position:fixed;inset:0;width:100%;height:100%;border:0;display:block}
           .catch(function (e) { delete last[k]; dbg('set ' + k + ' ошибка ' + errText(e)); });
       }
     });
+  }
+  function backupRemote(why) {
+    if (!remoteOk) return;
+    var d = {};
+    KEYS.forEach(function (k) { var v = ls(k); if (v != null) d[k] = v; });
+    var j = JSON.stringify(d);
+    if (j === remoteLast) return;
+    remoteLast = j;
+    remote(d).then(function () { dbg('server set ok (' + why + ')'); })
+      .catch(function (e) { remoteLast = null; dbg('server set ошибка ' + errText(e)); });
   }
   var soon = null;
   function backupSoon(why) { clearTimeout(soon); soon = setTimeout(function () { backup(why); }, 200); }
